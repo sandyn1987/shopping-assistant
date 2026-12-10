@@ -18,7 +18,7 @@ function isItem(value: unknown): value is ShoppingItem {
       (status === "pending" || status === "skipped") && completedStoreId === null);
 }
 
-function isSession(value: unknown): value is ShoppingSession {
+export function isSession(value: unknown): value is ShoppingSession {
   if (!isRecord(value)) return false;
   const { id, storeId, items, activeItemId, phase, createdAt, updatedAt } = value;
   if (typeof id !== "string" || !id || typeof storeId !== "string" || !storeId ||

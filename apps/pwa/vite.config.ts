@@ -9,7 +9,12 @@ const publicFiles = ["manifest.webmanifest", "icons/apple-touch-icon.png", "icon
 export default defineConfig({
   root,
   base: "./",
-  build: { target: "safari15.4" },
+  build: {
+    target: "safari15.4",
+    rollupOptions: {
+      input: ["index.html", "probe.html"].map((file) => fileURLToPath(new URL(file, import.meta.url))),
+    },
+  },
   plugins: [{
     name: "shopping-assistant-pwa-worker",
     apply: "build",

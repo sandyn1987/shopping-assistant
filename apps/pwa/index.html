@@ -13,56 +13,77 @@
     <header class="app-header">
       <div class="container brand">
         <img src="/icons/icon-192.png" width="42" height="42" alt="">
-        <div><h1>Shopping Assistant</h1><p>PWA Ver.0.0</p></div>
+        <div><h1>Shopping Assistant</h1><p>PWA Ver.0.1</p></div>
       </div>
     </header>
     <main class="container">
-      <dl class="environment">
-        <div><dt>対象サービス</dt><dd>Green Beans</dd></div>
-        <div><dt>起動モードの目安</dt><dd id="display-mode">不明</dd></div>
-      </dl>
-
-      <section class="card search-card" aria-labelledby="search-heading">
-        <h2 id="search-heading">商品を検索</h2>
-        <form id="search-form">
-          <label for="keyword">検索キーワード</label>
-          <input id="keyword" type="text" enterkeyhint="search" autocomplete="off" maxlength="512">
-          <label for="search-mode">検索方式</label>
-          <select id="search-mode">
-            <option value="same">A. 同一画面</option>
-            <option value="new">B. 新規タブ</option>
-            <option value="named">C. 名前付きタブ</option>
-          </select>
-          <div class="actions">
-            <button type="submit" class="primary" id="search">検索</button>
-            <button type="button" id="copy-keyword">キーワードをコピー</button>
+      <div class="status-bar">
+        <p id="save-status" role="status" class="notice">端末のデータを読み込み中…</p>
+        <button id="retry-save" type="button" hidden>保存をやり直す</button>
+      </div>
+      <div id="shopping-app" class="shopping-app" hidden>
+        <section id="prepare" class="card" aria-labelledby="prepare-heading">
+          <div class="section-heading">
+            <h2 id="prepare-heading">リスト準備</h2>
+            <span class="store-label">Green Beans（模擬検索）</span>
           </div>
-        </form>
-        <p id="notice" role="status" class="notice"></p>
-      </section>
+          <form id="list-form">
+            <label for="list-text">買い物リスト（1行1品目）</label>
+            <textarea id="list-text" rows="5" placeholder="牛乳 1L：2本&#10;卵&#10;木綿豆腐"></textarea>
+            <button id="load-list" type="submit">リストを読み込む</button>
+          </form>
+          <form id="item-form">
+            <label for="item-text">品目を追加</label>
+            <div class="inline-input">
+              <input id="item-text" type="text" autocomplete="off">
+              <button id="add-item" type="submit">追加</button>
+            </div>
+          </form>
+          <p id="empty-list" class="hint">リストを読み込むか、品目を追加してください。</p>
+          <ol id="edit-items" class="shopping-items" aria-label="品目の編集"></ol>
+          <p id="start-hint" class="hint" hidden>すべての品目に検索キーワードを入力してください。</p>
+          <button id="start-shopping" type="button" class="primary">買い物を始める</button>
+        </section>
 
-      <section class="card" aria-labelledby="sample-heading">
-        <div class="section-heading">
-          <h2 id="sample-heading">サンプルリスト</h2>
-          <p id="progress" class="hint"></p>
+        <div id="run" class="shopping-app" hidden>
+          <section class="card" aria-labelledby="progress-heading">
+            <div class="section-heading">
+              <h2 id="progress-heading">買い物の進捗</h2>
+              <span class="store-label">Green Beans（模擬検索）</span>
+            </div>
+            <p id="progress-text"></p>
+            <progress id="progress-bar" max="1" value="0" aria-label="追加済み品目の割合"></progress>
+            <div class="actions">
+              <button id="edit-list" type="button">リストを編集</button>
+              <button id="new-shopping" type="button">新しい買い物</button>
+            </div>
+          </section>
+          <section id="current" class="card search-card" aria-labelledby="current-item-heading">
+            <h2 id="current-item-heading"></h2>
+            <form id="mock-search-form">
+              <label for="item-keyword">検索キーワード</label>
+              <input id="item-keyword" type="text" autocomplete="off" enterkeyhint="search">
+              <button id="mock-search" type="submit">模擬検索</button>
+            </form>
+            <p id="search-status" class="notice" role="status"></p>
+            <div class="actions">
+              <button id="mark-completed" type="button" class="primary">追加済み・次へ</button>
+              <button id="mark-skipped" type="button">保留・次へ</button>
+            </div>
+            <button id="show-results" type="button" hidden>買い物結果に戻る</button>
+          </section>
+          <section id="results" class="card" hidden>
+            <h2 id="results-heading"></h2>
+            <p id="results-detail" class="hint"></p>
+          </section>
+          <section class="card" aria-labelledby="run-list-heading">
+            <h2 id="run-list-heading">買い物リスト</h2>
+            <ol id="run-items" class="shopping-items"></ol>
+          </section>
         </div>
-        <ul id="sample-list"></ul>
-        <button id="advance" type="button" class="advance">追加済み・次を検索</button>
-        <button id="reset" type="button" class="quiet">サンプル進捗をリセット</button>
-      </section>
-
-      <section class="card" aria-labelledby="log-heading">
-        <div class="section-heading">
-          <h2 id="log-heading">操作ログ</h2>
-          <div class="actions log-actions">
-            <button type="button" id="copy-log">コピー</button>
-            <button type="button" id="clear-log">消去</button>
-          </div>
-        </div>
-        <textarea id="logs" rows="7" readonly aria-label="操作ログ" spellcheck="false"></textarea>
-        <p id="log-notice" role="status" class="notice"></p>
-      </section>
+      </div>
+      <a href="./probe.html" class="probe-link">Ver.0.0の検索方式検証を開く</a>
     </main>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/app.ts"></script>
   </body>
 </html>

@@ -2,13 +2,8 @@ import { appendLog, chooseItem, completeAndAdvance, initialState, isSearchMode, 
 import type { LogEntry } from "./state";
 import { loadState, saveState } from "./storage";
 import { createSearchLauncher, searchUrl } from "./search";
+import { byId, registerWorker } from "./dom";
 import "./style.css";
-
-function byId<T extends HTMLElement>(id: string): T {
-  const node = document.getElementById(id);
-  if (!node) throw new Error(`Missing element #${id}`);
-  return node as T;
-}
 
 const storage = {
   getItem: (key: string) => window.localStorage.getItem(key),
@@ -187,9 +182,4 @@ byId("display-mode").textContent = displayMode();
 state = appendLog(state, eventLog("復元", restored.result));
 render();
 
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
-  const worker = new URL("sw.js", new URL(import.meta.env.BASE_URL, location.href));
-  void navigator.serviceWorker.register(worker).catch(() => {
-    setNotice("Service Workerを登録できませんでした。", true);
-  });
-}
+registerWorker(() => setNotice("Service Workerを登録できませんでした。", true));
