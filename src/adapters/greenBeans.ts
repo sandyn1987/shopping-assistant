@@ -1,7 +1,9 @@
 import type { StoreAdapter } from "./storeAdapter";
 
+export const greenBeansHomeUrl = "https://greenbeans.com/";
+
 export function buildGreenBeansSearchUrl(keyword: string): URL {
-  const url = new URL("https://greenbeans.com/products/search");
+  const url = new URL("/products/search", greenBeansHomeUrl);
   url.searchParams.set("q", keyword);
   return url;
 }

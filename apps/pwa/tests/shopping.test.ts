@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
+import { GreenBeansAdapter } from "../../../src/adapters/greenBeans";
 import { editKeyword } from "../../../src/core/listManager";
 import { parseShoppingList } from "../../../src/core/listParser";
 import { markActiveItem, startShopping, updateItems } from "../../../src/core/sessionManager";
 import { createAutoSave } from "../src/autoSave";
 import { StorageConflict } from "../src/indexedDb";
+import { openAfterSave } from "../src/navigation";
 import { isShoppingData, newShoppingData } from "../src/shoppingData";
 
 describe("PWAの買い物データ", () => {
@@ -42,12 +44,15 @@ describe("自動保存", () => {
     const report = vi.fn();
     const save = createAutoSave({ read: async () => null, write }, 4, report);
 
-    save(initial);
+    const firstSave = save(initial);
+    await Promise.resolve();
     save({ ...initial, draftText: "牛乳" });
-    save(latest);
+    const latestSave = save(latest);
     expect(write).toHaveBeenCalledExactlyOnceWith(initial, 4);
     finishFirst(5);
-    await vi.waitFor(() => expect(report).toHaveBeenLastCalledWith("saved"));
+    expect(await firstSave).toBe(true);
+    expect(await latestSave).toBe(true);
+    expect(report).toHaveBeenLastCalledWith("saved");
     expect(write.mock.calls).toEqual([[initial, 4], [latest, 5]]);
   });
 
@@ -59,10 +64,10 @@ describe("自動保存", () => {
     const report = vi.fn();
     const save = createAutoSave({ read: async () => null, write }, 0, report);
 
-    save(data);
-    await vi.waitFor(() => expect(report).toHaveBeenLastCalledWith("failed"));
-    save(data);
-    await vi.waitFor(() => expect(report).toHaveBeenLastCalledWith("saved"));
+    expect(await save(data)).toBe(false);
+    expect(report).toHaveBeenLastCalledWith("failed");
+    expect(await save(data)).toBe(true);
+    expect(report).toHaveBeenLastCalledWith("saved");
     expect(write.mock.calls).toEqual([[data, 0], [data, 0]]);
   });
 
@@ -71,9 +76,51 @@ describe("自動保存", () => {
     const report = vi.fn();
     const save = createAutoSave({ read: async () => null, write }, 2, report);
 
-    save(newShoppingData("list"));
-    await vi.waitFor(() => expect(report).toHaveBeenLastCalledWith("conflict"));
-    save(newShoppingData("other"));
+    expect(await save(newShoppingData("list"))).toBe(false);
+    expect(report).toHaveBeenLastCalledWith("conflict");
+    expect(await save(newShoppingData("other"))).toBe(false);
     expect(write).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Green Beansへの遷移", () => {
+  it("進捗と次の品目を保存してから、検索URLを開く", async () => {
+    const data = newShoppingData("list");
+    const items = parseShoppingList("牛乳\n卵 & チーズ", "items");
+    const updated = { ...data, session: markActiveItem(startShopping(updateItems(data.session, items)), "completed") };
+    let finish!: (revision: number) => void;
+    const write = vi.fn(() => new Promise<number>((resolve) => { finish = resolve; }));
+    const save = createAutoSave({ read: async () => null, write }, 3, vi.fn());
+    const navigate = vi.fn(async (_url: URL) => {});
+    const adapter = new GreenBeansAdapter(navigate);
+
+    const result = openAfterSave(() => save(updated), async () => {
+      await adapter.search(items[1].searchKeyword);
+      return true;
+    });
+    await Promise.resolve();
+    expect(write).toHaveBeenCalledExactlyOnceWith(updated, 3);
+    expect(updated.session.activeItemId).toBe(items[1].id);
+    expect(updated.session.items[0].status).toBe("completed");
+    expect(navigate).not.toHaveBeenCalled();
+    finish(4);
+    expect(await result).toBe("requested");
+    const target = navigate.mock.calls[0][0];
+    expect(target.origin + target.pathname).toBe("https://greenbeans.com/products/search");
+    expect(target.searchParams.get("q")).toBe("卵 & チーズ");
+  });
+
+  it("保存失敗・競合・保存機能の利用不可では遷移しない", async () => {
+    const open = vi.fn(() => true);
+    expect(await openAfterSave(() => undefined, open)).toBe("not-saved");
+    expect(await openAfterSave(async () => false, open)).toBe("not-saved");
+    expect(await openAfterSave(async () => { throw new Error("Save failed"); }, open)).toBe("not-saved");
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("ブラウザが遷移を拒否した場合は失敗を返す", async () => {
+    const save = async () => true;
+    expect(await openAfterSave(save, () => false)).toBe("rejected");
+    expect(await openAfterSave(save, () => { throw new Error("Navigation rejected"); })).toBe("rejected");
   });
 });

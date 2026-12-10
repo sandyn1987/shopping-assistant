@@ -8,14 +8,13 @@ export function createAutoSave(
   store: SessionStore,
   initialRevision: number,
   report: (status: SaveStatus) => void,
-): (data: ShoppingData) => void {
+): (data: ShoppingData) => Promise<boolean> {
   let revision = initialRevision;
   let queued: ShoppingData | undefined;
-  let saving = false;
+  let pending: Promise<boolean> | undefined;
   let conflict = false;
 
-  async function drain(): Promise<void> {
-    saving = true;
+  async function drain(): Promise<boolean> {
     report("saving");
     try {
       while (queued) {
@@ -24,17 +23,21 @@ export function createAutoSave(
         revision = await store.write(current, revision);
       }
       report("saved");
+      return true;
     } catch (error) {
+      queued = undefined;
       conflict = error instanceof StorageConflict;
       report(conflict ? "conflict" : "failed");
+      return false;
     } finally {
-      saving = false;
+      pending = undefined;
     }
   }
 
   return (data) => {
-    if (conflict) return;
+    if (conflict) return Promise.resolve(false);
     queued = data;
-    if (!saving) void drain();
+    pending ??= Promise.resolve().then(drain);
+    return pending;
   };
 }

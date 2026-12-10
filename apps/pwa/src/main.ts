@@ -2,7 +2,7 @@ import { appendLog, chooseItem, completeAndAdvance, initialState, isSearchMode, 
 import type { LogEntry } from "./state";
 import { loadState, saveState } from "./storage";
 import { createSearchLauncher, searchUrl } from "./search";
-import { byId, registerWorker } from "./dom";
+import { byId, copyText, registerWorker } from "./dom";
 import "./style.css";
 
 const storage = {
@@ -107,18 +107,6 @@ function runSearch(): void {
   setNotice(outcome.result, !outcome.accepted);
   if (canLaunch) save();
   render();
-}
-
-async function copyText(field: HTMLInputElement | HTMLTextAreaElement, text: string, show: (message: string) => void): Promise<void> {
-  if (!text) return;
-  try {
-    await navigator.clipboard.writeText(text);
-    show("コピーしました。");
-  } catch {
-    field.focus();
-    field.select();
-    show("自動でコピーできませんでした。欄から手動でコピーしてください。");
-  }
 }
 
 keyword.addEventListener("input", () => {

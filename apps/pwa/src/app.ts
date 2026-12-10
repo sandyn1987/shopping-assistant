@@ -1,4 +1,4 @@
-import { MockStoreAdapter } from "../../../src/adapters/mockStore";
+import { greenBeansHomeUrl, GreenBeansAdapter } from "../../../src/adapters/greenBeans";
 import { StoreRegistry } from "../../../src/adapters/storeRegistry";
 import { addItem, canStartShopping, editKeyword, moveItem } from "../../../src/core/listManager";
 import { parseShoppingList } from "../../../src/core/listParser";
@@ -10,14 +10,15 @@ import {
 import type { ItemStatus, ShoppingSession } from "../../../src/core/types";
 import { createAutoSave } from "./autoSave";
 import type { SaveStatus } from "./autoSave";
-import { byId, registerWorker } from "./dom";
+import { byId, copyText, registerWorker } from "./dom";
 import { openSessionStore } from "./indexedDb";
+import { openAfterSave } from "./navigation";
 import { newShoppingData } from "./shoppingData";
 import type { ShoppingData } from "./shoppingData";
 import "./style.css";
 
 const registry = new StoreRegistry();
-registry.register(new MockStoreAdapter());
+registry.register(new GreenBeansAdapter(async (url) => { window.location.assign(url.href); }));
 const search = new SearchController(registry);
 const statusLabels: Record<ItemStatus, string> = { pending: "未処理", completed: "✓ 追加済み", skipped: "保留" };
 
@@ -27,7 +28,9 @@ const start = byId<HTMLButtonElement>("start-shopping");
 const editItems = byId<HTMLOListElement>("edit-items");
 const runItems = byId<HTMLOListElement>("run-items");
 const keyword = byId<HTMLInputElement>("item-keyword");
-const searchButton = byId<HTMLButtonElement>("mock-search");
+const searchButton = byId<HTMLButtonElement>("search");
+const copyKeyword = byId<HTMLButtonElement>("copy-search-keyword");
+const openHome = byId<HTMLButtonElement>("open-store");
 const searchStatus = byId("search-status");
 const saveStatus = byId("save-status");
 const retry = byId<HTMLButtonElement>("retry-save");
@@ -37,7 +40,8 @@ const edit = byId<HTMLButtonElement>("edit-list");
 const restart = byId<HTMLButtonElement>("new-shopping");
 const results = byId<HTMLButtonElement>("show-results");
 let data = newShoppingData(crypto.randomUUID());
-let save: ((data: ShoppingData) => void) | undefined;
+let save: ((data: ShoppingData) => Promise<boolean>) | undefined;
+let opening = false;
 
 function reportSave(status: SaveStatus): void {
   const messages: Record<SaveStatus, string> = {
@@ -53,7 +57,7 @@ function reportSave(status: SaveStatus): void {
 
 function change(next: ShoppingData): void {
   data = next;
-  save?.(data);
+  void save?.(data);
 }
 
 function changeSession(session: ShoppingSession): void {
@@ -123,31 +127,58 @@ function renderPrepare(): void {
 }
 
 function renderSearchControls(): void {
-  const searching = search.state.status === "searching";
-  searchButton.disabled = searching || keyword.value.trim() === "";
-  complete.disabled = skip.disabled = edit.disabled = restart.disabled = results.disabled = searching;
-  runItems.querySelectorAll<HTMLButtonElement>("[data-select-item]").forEach((control) => {
-    control.disabled = searching;
+  searchButton.disabled = copyKeyword.disabled = opening || keyword.value.trim() === "";
+  keyword.readOnly = openHome.disabled = opening;
+  complete.disabled = skip.disabled = edit.disabled = restart.disabled = results.disabled = opening;
+  runItems.querySelectorAll<HTMLButtonElement>("button").forEach((control) => {
+    control.disabled = opening;
   });
 }
 
-async function runSearch(): Promise<void> {
-  const active = getActiveItem(data.session);
-  if (!active || searchButton.disabled) return;
-  const result = search.search(data.session.storeId, active.searchKeyword);
+function setSearchStatus(message: string, failed = false): void {
+  searchStatus.textContent = message;
+  searchStatus.classList.toggle("error", failed);
+}
+
+async function openStore(open: () => boolean | Promise<boolean>): Promise<void> {
+  if (opening) return;
+  opening = true;
   renderSearchControls();
-  searchStatus.textContent = "模擬検索中…";
-  await result;
-  searchStatus.textContent = search.state.status === "success"
-    ? `模擬検索しました（${search.state.lastKeyword}）`
-    : "模擬検索できませんでした。もう一度お試しください。";
+  setSearchStatus("進捗を保存してGreen Beansを開きます…");
+  const result = await openAfterSave(() => save?.(data), open);
+  opening = false;
+  switch (result) {
+    case "requested":
+      setSearchStatus("Green Beansから戻ったら、追加済みまたは保留を選んでください。");
+      break;
+    case "not-saved":
+      setSearchStatus("進捗を保存できなかったため、Green Beansを開けませんでした。", true);
+      break;
+    case "rejected":
+      setSearchStatus("Green Beansを開けませんでした。再検索するか、下の手動検索をお試しください。", true);
+      break;
+  }
   renderSearchControls();
+}
+
+function runSearch(): void {
+  const { session } = data;
+  const active = getActiveItem(session);
+  if (!active || opening) return;
+  if (!active.searchKeyword.trim()) {
+    setSearchStatus("検索キーワードを入力してください。", true);
+    return;
+  }
+  void openStore(async () => {
+    await search.search(session.storeId, active.searchKeyword);
+    return search.state.status === "success";
+  });
 }
 
 function presentShopping(session: ShoppingSession, autoSearch = false): void {
   changeSession(session);
   render();
-  if (autoSearch) void runSearch();
+  if (autoSearch) runSearch();
 }
 
 function renderRun(): void {
@@ -161,7 +192,7 @@ function renderRun(): void {
   byId("current").hidden = !active;
   byId("current-item-heading").textContent = active?.name ?? "";
   keyword.value = active?.searchKeyword ?? "";
-  searchStatus.textContent = "";
+  setSearchStatus("");
   results.hidden = progress.completed + progress.skipped < progress.total;
   byId("results").hidden = session.phase !== "finished";
   byId("results-heading").textContent = progress.skipped ? "未処理品目はありません" : "すべて追加済みです";
@@ -169,7 +200,6 @@ function renderRun(): void {
   runItems.replaceChildren(...session.items.map((item) => {
     const row = document.createElement("li");
     const choice = button("", () => presentShopping(selectItem(data.session, item.id), true));
-    choice.dataset.selectItem = "";
     choice.setAttribute("aria-pressed", String(item.id === active?.id));
     choice.classList.toggle("completed", item.status === "completed");
     const name = document.createElement("span");
@@ -235,14 +265,25 @@ keyword.addEventListener("input", () => {
   changeSession(updateItems(data.session, editKeyword(data.session.items, active.id, keyword.value)));
   renderSearchControls();
 });
-byId("mock-search-form").addEventListener("submit", (event) => {
+byId("search-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  void runSearch();
+  runSearch();
 });
+copyKeyword.addEventListener("click", () => void copyText(keyword, keyword.value.trim(), setSearchStatus));
+openHome.addEventListener("click", () => void openStore(() => {
+  window.location.assign(greenBeansHomeUrl);
+  return true;
+}));
 complete.addEventListener("click", () => presentShopping(markActiveItem(data.session, "completed"), true));
 skip.addEventListener("click", () => presentShopping(markActiveItem(data.session, "skipped"), true));
 results.addEventListener("click", () => presentShopping(showResults(data.session)));
-retry.addEventListener("click", () => save?.(data));
+retry.addEventListener("click", () => { void save?.(data); });
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) {
+    opening = false;
+    renderSearchControls();
+  }
+});
 
 async function initialize(): Promise<void> {
   try {
