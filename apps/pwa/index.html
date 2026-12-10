@@ -13,7 +13,7 @@
     <header class="app-header">
       <div class="container brand">
         <img src="/icons/icon-192.png" width="42" height="42" alt="">
-        <div><h1>Shopping Assistant</h1><p>PWA Ver.0.1</p></div>
+        <div><h1>Shopping Assistant</h1><p>PWA Ver.0.2</p></div>
       </div>
     </header>
     <main class="container">
@@ -25,7 +25,7 @@
         <section id="prepare" class="card" aria-labelledby="prepare-heading">
           <div class="section-heading">
             <h2 id="prepare-heading">リスト準備</h2>
-            <span class="store-label">Green Beans（模擬検索）</span>
+            <span class="store-label">Green Beans</span>
           </div>
           <form id="list-form">
             <label for="list-text">買い物リスト（1行1品目）</label>
@@ -43,13 +43,14 @@
           <ol id="edit-items" class="shopping-items" aria-label="品目の編集"></ol>
           <p id="start-hint" class="hint" hidden>すべての品目に検索キーワードを入力してください。</p>
           <button id="start-shopping" type="button" class="primary">買い物を始める</button>
+          <p class="hint">買い物を始めると、この画面でGreen Beansを開きます。</p>
         </section>
 
         <div id="run" class="shopping-app" hidden>
           <section class="card" aria-labelledby="progress-heading">
             <div class="section-heading">
               <h2 id="progress-heading">買い物の進捗</h2>
-              <span class="store-label">Green Beans（模擬検索）</span>
+              <span class="store-label">Green Beans</span>
             </div>
             <p id="progress-text"></p>
             <progress id="progress-bar" max="1" value="0" aria-label="追加済み品目の割合"></progress>
@@ -60,17 +61,25 @@
           </section>
           <section id="current" class="card search-card" aria-labelledby="current-item-heading">
             <h2 id="current-item-heading"></h2>
-            <form id="mock-search-form">
+            <form id="search-form">
               <label for="item-keyword">検索キーワード</label>
               <input id="item-keyword" type="text" autocomplete="off" enterkeyhint="search">
-              <button id="mock-search" type="submit">模擬検索</button>
+              <button id="search" type="submit">Green Beansで検索</button>
             </form>
             <p id="search-status" class="notice" role="status"></p>
             <div class="actions">
-              <button id="mark-completed" type="button" class="primary">追加済み・次へ</button>
-              <button id="mark-skipped" type="button">保留・次へ</button>
+              <button id="mark-completed" type="button" class="primary">追加済み・次を検索</button>
+              <button id="mark-skipped" type="button">保留・次を検索</button>
             </div>
             <button id="show-results" type="button" hidden>買い物結果に戻る</button>
+            <details>
+              <summary>検索結果が開けないとき</summary>
+              <div class="actions">
+                <button id="copy-search-keyword" type="button">キーワードをコピー</button>
+                <button id="open-store" type="button">Green Beansトップを開く</button>
+              </div>
+              <p class="hint">コピーしたキーワードをGreen Beansの検索欄に貼り付けてください。</p>
+            </details>
           </section>
           <section id="results" class="card" hidden>
             <h2 id="results-heading"></h2>
@@ -78,6 +87,7 @@
           </section>
           <section class="card" aria-labelledby="run-list-heading">
             <h2 id="run-list-heading">買い物リスト</h2>
+            <p class="hint">品目を選ぶと、Green Beansで検索します。</p>
             <ol id="run-items" class="shopping-items"></ol>
           </section>
         </div>
