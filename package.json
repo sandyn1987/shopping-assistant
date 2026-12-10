@@ -1,0 +1,27 @@
+{
+  "name": "shopping-assistant",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.12.0 || >=24.0.0"
+  },
+  "scripts": {
+    "dev": "vite build --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --dir tests",
+    "build": "vite build",
+    "pwa:dev": "vite --config apps/pwa/vite.config.ts",
+    "pwa:build": "vite build --config apps/pwa/vite.config.ts",
+    "pwa:preview": "vite preview --config apps/pwa/vite.config.ts",
+    "pwa:test": "vitest run --config apps/pwa/vite.config.ts",
+    "pwa:typecheck": "tsc --project apps/pwa/tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.1.0",
+    "@types/node": "^22.0.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.0",
+    "vitest": "^5.1.0"
+  }
+}

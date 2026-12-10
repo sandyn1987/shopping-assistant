@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Shopping Assistant PWA",
+  "short_name": "Shopping",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#24573e",
+  "background_color": "#f1f4ed",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
