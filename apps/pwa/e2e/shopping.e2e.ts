@@ -37,7 +37,7 @@ async function backToShopping(page: Page): Promise<void> {
 }
 
 test("3サービスを切り替えて検索し、復帰後にキーワードと追加先を維持する", async ({ page }) => {
-  await loadList(page, "牛乳 1L：2本\n卵 & チーズ\n木綿豆腐");
+  await loadList(page, "牛乳 1L  2本\n卵 & チーズ　　６個\n木綿豆腐");
   await page.locator("#start-shopping").click();
   await expectSearch(page, "green", "牛乳 1L");
   await backToShopping(page);

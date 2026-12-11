@@ -1,4 +1,4 @@
-import { getInitialSearchKeyword } from "./itemName";
+import { getColonDelimitedKeyword, getInitialSearchKeyword } from "./itemName";
 import type { KeywordMemories } from "./types";
 
 function normalizeName(name: string): string {
@@ -8,7 +8,11 @@ function normalizeName(name: string): string {
 export function initialKeyword(name: string, memories: KeywordMemories): string {
   const fallback = getInitialSearchKeyword(name);
   const key = normalizeName(fallback);
-  return Object.hasOwn(memories, key) ? memories[key].searchKeyword : fallback;
+  if (Object.hasOwn(memories, key)) return memories[key].searchKeyword;
+
+  // Earlier releases included space-delimited quantities in the remembered name.
+  const legacyKey = normalizeName(getColonDelimitedKeyword(name));
+  return legacyKey !== key && Object.hasOwn(memories, legacyKey) ? memories[legacyKey].searchKeyword : fallback;
 }
 
 export function rememberKeyword(
