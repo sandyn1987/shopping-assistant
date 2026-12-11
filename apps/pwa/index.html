@@ -13,13 +13,14 @@
     <header class="app-header">
       <div class="container brand">
         <img src="/icons/icon-192.png" width="42" height="42" alt="">
-        <div><h1>Shopping Assistant</h1><p>PWA Ver.0.2</p></div>
+        <div><h1>Shopping Assistant</h1><p>PWA Ver.0.3</p></div>
       </div>
     </header>
     <main class="container">
       <div class="status-bar">
         <p id="save-status" role="status" class="notice">端末のデータを読み込み中…</p>
         <button id="retry-save" type="button" hidden>保存をやり直す</button>
+        <p id="connection-status" role="status" class="notice"></p>
       </div>
       <div id="shopping-app" class="shopping-app" hidden>
         <section id="prepare" class="card" aria-labelledby="prepare-heading">
@@ -43,7 +44,7 @@
           <ol id="edit-items" class="shopping-items" aria-label="品目の編集"></ol>
           <p id="start-hint" class="hint" hidden>すべての品目に検索キーワードを入力してください。</p>
           <button id="start-shopping" type="button" class="primary">買い物を始める</button>
-          <p class="hint">買い物を始めると、この画面でGreen Beansを開きます。</p>
+          <p id="start-search-hint" class="hint">買い物を始めると、この画面でGreen Beansを開きます。</p>
         </section>
 
         <div id="run" class="shopping-app" hidden>
@@ -87,10 +88,15 @@
           </section>
           <section class="card" aria-labelledby="run-list-heading">
             <h2 id="run-list-heading">買い物リスト</h2>
-            <p class="hint">品目を選ぶと、Green Beansで検索します。</p>
+            <p id="select-item-hint" class="hint">品目を選ぶと、Green Beansで検索します。</p>
             <ol id="run-items" class="shopping-items"></ol>
           </section>
         </div>
+        <details class="card">
+          <summary>検索キーワードの記憶</summary>
+          <p id="memory-count" class="hint" role="status"></p>
+          <button id="clear-keyword-memory" type="button">キーワードの記憶をすべて消去</button>
+        </details>
       </div>
       <a href="./probe.html" class="probe-link">Ver.0.0の検索方式検証を開く</a>
     </main>

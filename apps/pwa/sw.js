@@ -5,7 +5,9 @@ const assetUrls = new Set(buildFiles.map((file) => new URL(file, scope).href));
 const indexUrl = new URL("index.html", scope).href;
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll([...assetUrls])));
+  // Fetch the matching HTML and assets for this release, even when an old HTML response is in the HTTP cache.
+  const requests = [...assetUrls].map((url) => new Request(url, { cache: "reload" }));
+  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(requests)));
 });
 
 self.addEventListener("activate", (event) => {

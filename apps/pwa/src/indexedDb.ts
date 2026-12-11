@@ -1,5 +1,5 @@
 import { isRecord } from "../../../src/core/appData";
-import { isShoppingData } from "./shoppingData";
+import { restoreShoppingData } from "./shoppingData";
 import type { ShoppingData } from "./shoppingData";
 
 const storeName = "shopping";
@@ -19,11 +19,12 @@ export class StorageConflict extends Error {}
 
 function readRecord(value: unknown): SavedShopping | null {
   if (value === undefined) return null;
-  if (!isRecord(value) || typeof value.revision !== "number" ||
-    !Number.isSafeInteger(value.revision) || value.revision < 1 || !isShoppingData(value.data)) {
-    throw new Error("Invalid shopping data.");
+  if (isRecord(value) && typeof value.revision === "number" &&
+    Number.isSafeInteger(value.revision) && value.revision >= 1) {
+    const data = restoreShoppingData(value.data);
+    if (data) return { revision: value.revision, data };
   }
-  return { revision: value.revision, data: value.data };
+  throw new Error("Invalid shopping data.");
 }
 
 export function openSessionStore(factory: IDBFactory, directory: string): Promise<SessionStore> {

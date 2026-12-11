@@ -6,7 +6,7 @@ import { markActiveItem, startShopping, updateItems } from "../../../src/core/se
 import { createAutoSave } from "../src/autoSave";
 import { StorageConflict } from "../src/indexedDb";
 import { openAfterSave } from "../src/navigation";
-import { isShoppingData, newShoppingData } from "../src/shoppingData";
+import { newShoppingData, rememberEditedKeyword, restoreShoppingData } from "../src/shoppingData";
 
 describe("PWAの買い物データ", () => {
   it("入力原文、編集したキーワード、追加済みと現在の品目を検証する", () => {
@@ -18,7 +18,7 @@ describe("PWAの買い物データ", () => {
     const session = markActiveItem(startShopping(updateItems(data.session, edited)), "completed");
     const saved = structuredClone({ ...data, draftText, itemDraft: "食パン", session });
 
-    expect(isShoppingData(saved)).toBe(true);
+    expect(restoreShoppingData(saved)).toEqual(saved);
     expect(saved.session.activeItemId).toBe(items[1].id);
     expect(saved.session.items[0]).toMatchObject({ status: "completed", completedStoreId: "green" });
     expect(saved.session.items[1].searchKeyword).toBe("たまご");
@@ -26,9 +26,49 @@ describe("PWAの買い物データ", () => {
 
   it("未対応バージョンや無効な現在品目のデータを拒否する", () => {
     const data = newShoppingData("list");
-    expect(isShoppingData({ ...data, version: 2 })).toBe(false);
-    expect(isShoppingData({ ...data, session: { ...data.session, phase: "shopping", activeItemId: "missing" } })).toBe(false);
-    expect(isShoppingData({ ...data, session: { ...data.session, storeId: "rakuten" } })).toBe(false);
+    expect(restoreShoppingData({ ...data, version: 3 })).toBeNull();
+    expect(restoreShoppingData({ ...data, session: { ...data.session, phase: "shopping", activeItemId: "missing" } })).toBeNull();
+    expect(restoreShoppingData({ ...data, session: { ...data.session, storeId: "rakuten" } })).toBeNull();
+    expect(restoreShoppingData({ ...data, keywordMemories: { milk: { searchKeyword: "" } } })).toBeNull();
+  });
+
+  it("Ver.0.2の下書きと進捗を維持し、記憶だけを空から始める", () => {
+    const data = newShoppingData("list");
+    const draftText = "牛乳\n卵";
+    const items = parseShoppingList(draftText, "items");
+    const session = markActiveItem(startShopping(updateItems(data.session, items)), "completed");
+    expect(restoreShoppingData({ version: 1, draftText, itemDraft: "食パン", session })).toEqual({
+      ...data, version: 2, draftText, itemDraft: "食パン", session,
+    });
+  });
+});
+
+describe("検索キーワードの記憶", () => {
+  const updatedAt = "2026-12-10T00:00:00.000Z";
+
+  it("同じ正規化名を再利用し、容量が異なる品目とは区別する", () => {
+    const data = newShoppingData("list");
+    const items = parseShoppingList("牛乳　１Ｌ：２本", "items");
+    const [item] = items;
+    const edited = editKeyword(items, item.id, " 低脂肪乳 1L ");
+    const updated = { ...data, session: updateItems(data.session, edited) };
+    const remembered = rememberEditedKeyword(updated, item.id, item.searchKeyword, updatedAt);
+    const restored = restoreShoppingData(structuredClone(remembered));
+    expect(restored).toEqual(remembered);
+
+    const newData = newShoppingData("next", restored?.keywordMemories);
+    const next = parseShoppingList("牛乳 1L：3本\n牛乳 500mL：2本", "other", newData.keywordMemories);
+    expect(next.map((entry) => entry.searchKeyword)).toEqual(["低脂肪乳 1L", "牛乳 500mL"]);
+  });
+
+  it("変更前と同じ値や空白の編集確定では記憶を更新しない", () => {
+    const data = newShoppingData("list");
+    const items = parseShoppingList("牛乳", "items");
+    const [item] = items;
+    const unchanged = { ...data, session: updateItems(data.session, items) };
+    expect(rememberEditedKeyword(unchanged, item.id, item.searchKeyword, updatedAt)).toBe(unchanged);
+    const blank = { ...data, session: updateItems(data.session, editKeyword(items, item.id, " ")) };
+    expect(rememberEditedKeyword(blank, item.id, item.searchKeyword, updatedAt)).toBe(blank);
   });
 });
 

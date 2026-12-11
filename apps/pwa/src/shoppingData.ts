@@ -1,8 +1,9 @@
-import { isRecord, isSession } from "../../../src/core/appData";
+import { areKeywordMemories, isRecord, isSession } from "../../../src/core/appData";
+import { rememberKeyword } from "../../../src/core/keywordMemory";
 import { createSession } from "../../../src/core/sessionManager";
-import type { ShoppingSession } from "../../../src/core/types";
+import type { KeywordMemories, ShoppingSession } from "../../../src/core/types";
 
-const dataVersion = 1;
+const dataVersion = 2;
 export const storeId = "green";
 
 export interface ShoppingData {
@@ -10,15 +11,27 @@ export interface ShoppingData {
   draftText: string;
   itemDraft: string;
   session: ShoppingSession;
+  keywordMemories: KeywordMemories;
 }
 
-export function newShoppingData(id: string): ShoppingData {
-  return { version: dataVersion, draftText: "", itemDraft: "", session: createSession(storeId, id) };
+export function newShoppingData(id: string, keywordMemories: KeywordMemories = {}): ShoppingData {
+  return { version: dataVersion, draftText: "", itemDraft: "", session: createSession(storeId, id), keywordMemories };
 }
 
-export function isShoppingData(value: unknown): value is ShoppingData {
-  if (!isRecord(value) || value.version !== dataVersion ||
-    typeof value.draftText !== "string" || typeof value.itemDraft !== "string" ||
-    !isSession(value.session) || value.session.storeId !== storeId) return false;
-  return value.session.items.every((item) => item.completedStoreId === null || item.completedStoreId === storeId);
+export function restoreShoppingData(value: unknown): ShoppingData | null {
+  if (!isRecord(value)) return null;
+  const { version, draftText, itemDraft, session, keywordMemories } = value;
+  if (typeof draftText !== "string" || typeof itemDraft !== "string" ||
+    !isSession(session) || session.storeId !== storeId ||
+    session.items.some((item) => item.completedStoreId !== null && item.completedStoreId !== storeId)) return null;
+  if (version === 1) return { version: dataVersion, draftText, itemDraft, session, keywordMemories: {} };
+  if (version !== dataVersion || !areKeywordMemories(keywordMemories)) return null;
+  return { version: dataVersion, draftText, itemDraft, session, keywordMemories };
+}
+
+export function rememberEditedKeyword(data: ShoppingData, itemId: string, before: string, updatedAt: string): ShoppingData {
+  const item = data.session.items.find((entry) => entry.id === itemId);
+  if (!item || item.searchKeyword === before) return data;
+  const keywordMemories = rememberKeyword(data.keywordMemories, item.name, item.searchKeyword, updatedAt);
+  return keywordMemories === data.keywordMemories ? data : { ...data, keywordMemories };
 }

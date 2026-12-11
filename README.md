@@ -1,6 +1,6 @@
 # Shopping Assistant
 
-PC版とは別に、iPhone向けの買い物リストとGreen Beans検索を提供しています。[PWA Ver.0.2の導入・検証手順](apps/pwa/README.md)
+PC版とは別に、iPhone向けの買い物リストとGreen Beans検索を提供しています。[PWA Ver.0.3の導入・検証手順](apps/pwa/README.md)
 
 Shopping Assistant 1.0は、買い物リストの各品目を順に検索し、「未処理」「追加済み」「保留」で進捗を管理するWindows向けブラウザ拡張機能です。Green Beans、楽天マート、オーケーネットスーパーの商品検索に対応し、サービス切り替え、途中保存、検索キーワードの記憶ができます。
 

@@ -34,7 +34,7 @@ export function isSession(value: unknown): value is ShoppingSession {
   }
 }
 
-function areKeywordMemories(value: unknown): value is KeywordMemories {
+export function areKeywordMemories(value: unknown): value is KeywordMemories {
   return isRecord(value) && Object.entries(value).every(([name, entry]) =>
     isRecord(entry) && name !== "" && entry.normalizedName === name &&
     typeof entry.searchKeyword === "string" && entry.searchKeyword.trim() !== "" && typeof entry.updatedAt === "string");

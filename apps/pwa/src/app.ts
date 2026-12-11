@@ -13,7 +13,7 @@ import type { SaveStatus } from "./autoSave";
 import { byId, copyText, registerWorker } from "./dom";
 import { openSessionStore } from "./indexedDb";
 import { openAfterSave } from "./navigation";
-import { newShoppingData } from "./shoppingData";
+import { newShoppingData, rememberEditedKeyword } from "./shoppingData";
 import type { ShoppingData } from "./shoppingData";
 import "./style.css";
 
@@ -33,7 +33,9 @@ const copyKeyword = byId<HTMLButtonElement>("copy-search-keyword");
 const openHome = byId<HTMLButtonElement>("open-store");
 const searchStatus = byId("search-status");
 const saveStatus = byId("save-status");
+const connectionStatus = byId("connection-status");
 const retry = byId<HTMLButtonElement>("retry-save");
+const clearMemory = byId<HTMLButtonElement>("clear-keyword-memory");
 const complete = byId<HTMLButtonElement>("mark-completed");
 const skip = byId<HTMLButtonElement>("mark-skipped");
 const edit = byId<HTMLButtonElement>("edit-list");
@@ -42,6 +44,8 @@ const results = byId<HTMLButtonElement>("show-results");
 let data = newShoppingData(crypto.randomUUID());
 let save: ((data: ShoppingData) => Promise<boolean>) | undefined;
 let opening = false;
+let keywordEdit: { itemId: string; before: string } | undefined;
+let offlineCache: "preparing" | "ready" | "unavailable" = "preparing";
 
 function reportSave(status: SaveStatus): void {
   const messages: Record<SaveStatus, string> = {
@@ -56,12 +60,38 @@ function reportSave(status: SaveStatus): void {
 }
 
 function change(next: ShoppingData): void {
+  const memoriesChanged = next.keywordMemories !== data.keywordMemories;
   data = next;
   void save?.(data);
+  if (memoriesChanged) renderMemoryControls();
 }
 
 function changeSession(session: ShoppingSession): void {
   if (session !== data.session) change({ ...data, session });
+}
+
+function updateKeyword(itemId: string, value: string): void {
+  const item = data.session.items.find((entry) => entry.id === itemId);
+  if (!item || item.searchKeyword === value) return;
+  if (keywordEdit?.itemId !== itemId) {
+    commitKeyword();
+    keywordEdit = { itemId, before: item.searchKeyword };
+  }
+  changeSession(updateItems(data.session, editKeyword(data.session.items, itemId, value)));
+}
+
+function commitKeyword(): void {
+  if (!keywordEdit) return;
+  const { itemId, before } = keywordEdit;
+  keywordEdit = undefined;
+  const next = rememberEditedKeyword(data, itemId, before, new Date().toISOString());
+  if (next !== data) change(next);
+}
+
+function renderMemoryControls(): void {
+  const count = Object.keys(data.keywordMemories).length;
+  byId("memory-count").textContent = `記憶した品目 ${count} 件`;
+  clearMemory.disabled = opening || count === 0;
 }
 
 function button(label: string, clicked: () => void): HTMLButtonElement {
@@ -97,13 +127,18 @@ function renderPrepare(): void {
     field.setAttribute("aria-label", `${item.name}の検索キーワード`);
     field.value = item.searchKeyword;
     field.addEventListener("input", () => {
-      changeSession(updateItems(data.session, editKeyword(data.session.items, item.id, field.value)));
+      updateKeyword(item.id, field.value);
       renderPrepareControls();
+    });
+    field.addEventListener("change", commitKeyword);
+    field.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.isComposing) commitKeyword();
     });
     const actions = document.createElement("div");
     actions.className = "row-actions";
     const move = (direction: -1 | 1, caption: string): HTMLButtonElement => {
       const control = button(caption, () => {
+        commitKeyword();
         changeSession(updateItems(data.session, moveItem(data.session.items, item.id, direction)));
         renderPrepare();
         byId(`edit-keyword-${index + direction}`).focus();
@@ -113,6 +148,7 @@ function renderPrepare(): void {
       return control;
     };
     const remove = button("削除", () => {
+      commitKeyword();
       changeSession(deleteItem(data.session, item.id));
       renderPrepare();
       const nextIndex = Math.min(index, data.session.items.length - 1);
@@ -127,12 +163,35 @@ function renderPrepare(): void {
 }
 
 function renderSearchControls(): void {
-  searchButton.disabled = copyKeyword.disabled = opening || keyword.value.trim() === "";
-  keyword.readOnly = openHome.disabled = opening;
+  copyKeyword.disabled = opening || keyword.value.trim() === "";
+  searchButton.disabled = copyKeyword.disabled || !navigator.onLine;
+  openHome.disabled = opening || !navigator.onLine;
+  keyword.readOnly = opening;
   complete.disabled = skip.disabled = edit.disabled = restart.disabled = results.disabled = opening;
   runItems.querySelectorAll<HTMLButtonElement>("button").forEach((control) => {
     control.disabled = opening;
   });
+}
+
+function renderConnection(): void {
+  const online = navigator.onLine;
+  connectionStatus.textContent = online
+    ? (offlineCache === "ready" ? "オフラインでもリストと進捗を使えます。" :
+      offlineCache === "unavailable" ? "オフライン用のファイルを準備できませんでした。" : "")
+    : "オフラインです。リストと進捗は使えます。商品検索は通信が必要です。";
+  complete.textContent = online ? "追加済み・次を検索" : "追加済み・次へ";
+  skip.textContent = online ? "保留・次を検索" : "保留・次へ";
+  byId("start-search-hint").hidden = !online;
+  byId("select-item-hint").hidden = !online;
+  renderSearchControls();
+}
+
+function restoreSearchKeyword(): void {
+  const value = getActiveItem(data.session)?.searchKeyword ?? "";
+  // A browser history traversal can reset an autocomplete="off" field to its default value.
+  if (keyword.defaultValue !== value) keyword.defaultValue = value;
+  if (keyword.value !== value) keyword.value = value;
+  renderSearchControls();
 }
 
 function setSearchStatus(message: string, failed = false): void {
@@ -141,12 +200,15 @@ function setSearchStatus(message: string, failed = false): void {
 }
 
 async function openStore(open: () => boolean | Promise<boolean>): Promise<void> {
-  if (opening) return;
+  if (opening || !navigator.onLine) return;
+  commitKeyword();
   opening = true;
+  renderMemoryControls();
   renderSearchControls();
   setSearchStatus("進捗を保存してGreen Beansを開きます…");
-  const result = await openAfterSave(() => save?.(data), open);
+  const result = await openAfterSave(() => save?.(data), () => navigator.onLine && open());
   opening = false;
+  renderMemoryControls();
   switch (result) {
     case "requested":
       setSearchStatus("Green Beansから戻ったら、追加済みまたは保留を選んでください。");
@@ -155,7 +217,9 @@ async function openStore(open: () => boolean | Promise<boolean>): Promise<void> 
       setSearchStatus("進捗を保存できなかったため、Green Beansを開けませんでした。", true);
       break;
     case "rejected":
-      setSearchStatus("Green Beansを開けませんでした。再検索するか、下の手動検索をお試しください。", true);
+      setSearchStatus(navigator.onLine
+        ? "Green Beansを開けませんでした。再検索するか、下の手動検索をお試しください。"
+        : "オフラインです。接続が戻ってから検索してください。", true);
       break;
   }
   renderSearchControls();
@@ -164,7 +228,7 @@ async function openStore(open: () => boolean | Promise<boolean>): Promise<void> 
 function runSearch(): void {
   const { session } = data;
   const active = getActiveItem(session);
-  if (!active || opening) return;
+  if (!active || opening || !navigator.onLine) return;
   if (!active.searchKeyword.trim()) {
     setSearchStatus("検索キーワードを入力してください。", true);
     return;
@@ -176,6 +240,7 @@ function runSearch(): void {
 }
 
 function presentShopping(session: ShoppingSession, autoSearch = false): void {
+  commitKeyword();
   changeSession(session);
   render();
   if (autoSearch) runSearch();
@@ -191,7 +256,6 @@ function renderRun(): void {
   bar.value = progress.completed;
   byId("current").hidden = !active;
   byId("current-item-heading").textContent = active?.name ?? "";
-  keyword.value = active?.searchKeyword ?? "";
   setSearchStatus("");
   results.hidden = progress.completed + progress.skipped < progress.total;
   byId("results").hidden = session.phase !== "finished";
@@ -220,7 +284,7 @@ function renderRun(): void {
     }
     return row;
   }));
-  renderSearchControls();
+  restoreSearchKeyword();
 }
 
 function render(): void {
@@ -241,13 +305,15 @@ itemText.addEventListener("input", () => {
 });
 byId("list-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  const parsed = parseShoppingList(data.draftText, crypto.randomUUID());
+  commitKeyword();
+  const parsed = parseShoppingList(data.draftText, crypto.randomUUID(), data.keywordMemories);
   if (!parsed.length || (data.session.items.length && !window.confirm("現在のリストと進捗を置き換えますか？"))) return;
   presentShopping(updateItems(data.session, parsed));
 });
 byId("item-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  const items = addItem(data.session.items, data.itemDraft, crypto.randomUUID());
+  commitKeyword();
+  const items = addItem(data.session.items, data.itemDraft, crypto.randomUUID(), data.keywordMemories);
   if (items === data.session.items) return;
   change({ ...data, itemDraft: "", session: updateItems(data.session, items) });
   renderPrepare();
@@ -256,15 +322,17 @@ start.addEventListener("click", () => presentShopping(startShopping(data.session
 edit.addEventListener("click", () => presentShopping(prepareList(data.session)));
 restart.addEventListener("click", () => {
   if (!window.confirm("現在の買い物リストと進捗を削除しますか？")) return;
-  change(newShoppingData(crypto.randomUUID()));
+  commitKeyword();
+  change(newShoppingData(crypto.randomUUID(), data.keywordMemories));
   render();
 });
 keyword.addEventListener("input", () => {
   const active = getActiveItem(data.session);
   if (!active) return;
-  changeSession(updateItems(data.session, editKeyword(data.session.items, active.id, keyword.value)));
-  renderSearchControls();
+  updateKeyword(active.id, keyword.value);
+  restoreSearchKeyword();
 });
+keyword.addEventListener("change", commitKeyword);
 byId("search-form").addEventListener("submit", (event) => {
   event.preventDefault();
   runSearch();
@@ -278,10 +346,27 @@ complete.addEventListener("click", () => presentShopping(markActiveItem(data.ses
 skip.addEventListener("click", () => presentShopping(markActiveItem(data.session, "skipped"), true));
 results.addEventListener("click", () => presentShopping(showResults(data.session)));
 retry.addEventListener("click", () => { void save?.(data); });
+clearMemory.addEventListener("click", () => {
+  if (window.confirm("記憶した検索キーワードをすべて消去しますか？ 現在の買い物リストは残ります。")) {
+    keywordEdit = undefined;
+    change({ ...data, keywordMemories: {} });
+  }
+});
+window.addEventListener("online", renderConnection);
+window.addEventListener("offline", renderConnection);
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) {
     opening = false;
-    renderSearchControls();
+    renderMemoryControls();
+  }
+  renderConnection();
+  // Restore after the browser has applied its history state to the form.
+  window.setTimeout(restoreSearchKeyword, 0);
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    renderConnection();
+    window.setTimeout(restoreSearchKeyword, 0);
   }
 });
 
@@ -297,8 +382,23 @@ async function initialize(): Promise<void> {
     saveStatus.classList.add("error");
   }
   render();
+  renderMemoryControls();
+  renderConnection();
   byId("shopping-app").hidden = false;
 }
 
 void initialize();
-registerWorker(() => { /* Online shopping flow remains available if the service worker cannot install. */ });
+if (import.meta.env.PROD) {
+  if ("serviceWorker" in navigator) {
+    registerWorker(() => {
+      offlineCache = "unavailable";
+      renderConnection();
+    });
+    void navigator.serviceWorker.ready.then(() => {
+      offlineCache = "ready";
+      renderConnection();
+    });
+  } else {
+    offlineCache = "unavailable";
+  }
+}
