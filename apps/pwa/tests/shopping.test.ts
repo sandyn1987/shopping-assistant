@@ -29,7 +29,7 @@ describe("PWAの買い物データ", () => {
     const data = newShoppingData("list");
     expect(restoreShoppingData({ ...data, version: 3 })).toBeNull();
     expect(restoreShoppingData({ ...data, session: { ...data.session, phase: "shopping", activeItemId: "missing" } })).toBeNull();
-    expect(restoreShoppingData({ ...data, session: { ...data.session, storeId: "ok" } })).toBeNull();
+    expect(restoreShoppingData({ ...data, session: { ...data.session, storeId: "unsupported" } })).toBeNull();
     expect(restoreShoppingData({ ...data, keywordMemories: { milk: { searchKeyword: "" } } })).toBeNull();
   });
 
@@ -44,23 +44,34 @@ describe("PWAの買い物データ", () => {
   });
 });
 
-describe("楽天マートへの切り替え", () => {
-  it("選択したサービスで検索し、対応するトップURLを返す", async () => {
+describe("サービス切り替え", () => {
+  it("楽天マートで検索し、対応するトップURLを返す", async () => {
     const navigate = vi.fn(async (_url: URL) => {});
     const registry = createPwaStoreRegistry(navigate);
-    expect(registry.list().map(({ id }) => id)).toEqual(["green", "rakuten"]);
+    expect(registry.list().map(({ id }) => id)).toEqual(["green", "rakuten", "ok"]);
     await registry.get("rakuten")?.search("牛乳 & 卵");
     expect(navigate).toHaveBeenCalledTimes(1);
     const url = navigate.mock.calls[0][0];
     expect(url.origin + url.pathname).toBe("https://sm.rakuten.co.jp/search");
     expect(url.searchParams.get("keyword")).toBe("牛乳 & 卵");
     expect(storeHomeUrl("rakuten")).toBe("https://sm.rakuten.co.jp/");
-    expect(storeHomeUrl("ok")).toBeUndefined();
+    expect(storeHomeUrl("unsupported")).toBeUndefined();
   });
 
-  it("品目・進捗・キーワード記憶を維持し、追加先をサービス別に復元する", () => {
+  it("オーケーネットスーパーで検索し、対応するトップURLを返す", async () => {
+    const navigate = vi.fn(async (_url: URL) => {});
+    const registry = createPwaStoreRegistry(navigate);
+    await registry.get("ok")?.search("牛乳 + 1L & 無糖");
+    expect(navigate).toHaveBeenCalledTimes(1);
+    const url = navigate.mock.calls[0][0];
+    expect(url.origin + url.pathname).toBe("https://ok-netsuper.com/product-list");
+    expect([...url.searchParams.entries()]).toEqual([["query", "牛乳 + 1L & 無糖"]]);
+    expect(storeHomeUrl("ok")).toBe("https://ok-netsuper.com/");
+  });
+
+  it("3サービスで品目・進捗・キーワード記憶を維持し、追加先を復元する", () => {
     const data = newShoppingData("session");
-    const items = parseShoppingList("牛乳\n卵", "items");
+    const items = parseShoppingList("牛乳\n卵\n木綿豆腐", "items");
     const edited = editKeyword(items, items[0].id, "低脂肪乳");
     const prepared = { ...data, session: updateItems(data.session, edited) };
     const remembered = rememberEditedKeyword(prepared, items[0].id, items[0].searchKeyword, "2026-12-11T00:00:00Z");
@@ -68,14 +79,18 @@ describe("楽天マートへの切り替え", () => {
     const switched = switchStore(first, "rakuten", supportedStoreIds);
     expect(switched.items).toBe(first.items);
     expect(switched.activeItemId).toBe(items[1].id);
-    expect(switchStore(switched, "ok", supportedStoreIds)).toBe(switched);
+    expect(switchStore(switched, "unsupported", supportedStoreIds)).toBe(switched);
 
-    const finished = markActiveItem(switched, "completed");
+    const second = markActiveItem(switched, "completed");
+    const ok = switchStore(second, "ok", supportedStoreIds);
+    expect(ok.items).toBe(second.items);
+    expect(ok.activeItemId).toBe(items[2].id);
+    const finished = markActiveItem(ok, "completed");
     const saved = { ...remembered, session: finished };
     expect(restoreShoppingData(structuredClone(saved))).toEqual(saved);
-    expect(finished.items.map((item) => item.completedStoreId)).toEqual(["green", "rakuten"]);
-    expect(getCompletedByStore(finished)).toEqual(new Map([["green", 1], ["rakuten", 1]]));
-    expect(getCompletedByStore(reopenItem(finished, items[1].id))).toEqual(new Map([["green", 1]]));
+    expect(finished.items.map((item) => item.completedStoreId)).toEqual(["green", "rakuten", "ok"]);
+    expect(getCompletedByStore(finished)).toEqual(new Map([["green", 1], ["rakuten", 1], ["ok", 1]]));
+    expect(getCompletedByStore(reopenItem(finished, items[2].id))).toEqual(new Map([["green", 1], ["rakuten", 1]]));
   });
 });
 
