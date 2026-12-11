@@ -46,7 +46,7 @@ dd { font-weight: 660; font-size: .92rem; }
 h2 { font-size: 1.05rem; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .4rem; }
 form { display: grid; gap: .35rem; }
-label { font-size: .87rem; font-weight: 650; }
+label, .field-label { font-size: .87rem; font-weight: 650; }
 label:not(:first-child), form .actions { margin-top: .3rem; }
 input, select, textarea, button { font: inherit; min-width: 0; color: inherit; }
 input, select, textarea { width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: .48rem; background: var(--surface); padding: .4rem .6rem; }
@@ -84,6 +84,8 @@ textarea { resize: vertical; }
 .shopping-items .item-name { font-weight: 650; }
 .shopping-items .reopen { width: auto; justify-self: end; font-size: .84rem; }
 .inline-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem; }
+.keyword-control { display: grid; gap: .35rem; }
+.keyword-value { display: grid; align-content: center; min-width: 0; padding: .4rem .6rem; border-radius: .48rem; background: var(--selected); }
 progress { width: 100%; accent-color: var(--accent); }
 .disclosure { display: block; padding-block: .25rem; }
 .disclosure > summary { min-height: 44px; padding-block: .6rem; cursor: pointer; font-weight: 650; }

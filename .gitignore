@@ -1,0 +1,8 @@
+/dist/
+/apps/pwa/dist/
+/apps/pwa/node_modules/
+/apps/pwa/test-results/
+/node_modules/
+/.npm-cache/
+/coverage/
+*.tsbuildinfo

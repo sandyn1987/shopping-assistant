@@ -13,7 +13,7 @@
     <header class="app-header">
       <div class="container brand">
         <img src="/icons/icon-192.png" width="42" height="42" alt="">
-        <div><h1>Shopping Assistant</h1><p>PWA Ver.0.6</p></div>
+        <div><h1>Shopping Assistant</h1><p>PWA Ver.1.0</p></div>
       </div>
     </header>
     <main class="container">
@@ -49,9 +49,21 @@
         <div id="run" class="shopping-app" hidden>
           <section id="current" class="card search-card" aria-labelledby="current-item-heading">
             <h2 id="current-item-heading"></h2>
+            <div id="keyword-view" class="keyword-control">
+              <p class="field-label">検索キーワード</p>
+              <div class="inline-input">
+                <p id="saved-keyword" class="keyword-value"></p>
+                <button id="edit-keyword" type="button">キーワードを編集</button>
+              </div>
+            </div>
             <form id="search-form">
-              <label for="item-keyword">検索キーワード</label>
-              <input id="item-keyword" type="text" autocomplete="off" enterkeyhint="search">
+              <div id="keyword-editor" class="keyword-control" hidden>
+                <label for="item-keyword">検索キーワード</label>
+                <div class="inline-input">
+                  <input id="item-keyword" type="text" autocomplete="off" enterkeyhint="search">
+                  <button id="finish-keyword" type="button">編集を完了</button>
+                </div>
+              </div>
               <button id="search" type="submit">検索</button>
             </form>
             <p id="search-status" class="notice" role="status"></p>

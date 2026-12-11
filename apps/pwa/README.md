@@ -1,4 +1,4 @@
-# Shopping Assistant PWA Ver.0.6
+# Shopping Assistant PWA Ver.1.0
 
 iPhoneのSafariやホーム画面から買い物リストを編集し、Green Beans、楽天マート、オーケーネットスーパーの商品を1品ずつ検索できます。リスト、利用サービス、進捗、検索キーワードの記憶はIndexedDBに保存します。
 
@@ -16,6 +16,16 @@ npm run pwa:preview
 ```
 
 `pwa:dev` は開発用です。Service Workerとオフライン動作は、ビルド後に `pwa:preview` が表示するURLで確認できます。ビルド成果物は `apps/pwa/dist/` に生成されます。PowerShellで `npm.ps1` がブロックされる場合は `npm.cmd` を使います。
+
+### ブラウザ総合テスト
+
+```powershell
+npx playwright install chromium webkit
+npm run pwa:build
+npm run pwa:test:e2e
+```
+
+デスクトップのChromiumとiPhone画面を模したWebKitで、3サービスへの検索遷移と復帰、旧データの読み込み、オフライン再開、テキスト共有、複数タブでの保存競合を検証します。検索先はテスト用ページを使います。GitHub Pagesの公開ワークフローでも同じテストを実行します。[Playwrightのブラウザ設定](https://playwright.dev/docs/browsers)
 
 ## GitHub Pagesでの公開
 
@@ -68,7 +78,9 @@ Service Workerが保存するのはアプリの静的ファイルです。商品
 
 「買い物を始める」で検索結果を開き、アプリに戻ります。追加済みや保留を記録すると次の品目に進みます。「検索結果が開けないとき」からキーワードをコピーし、選択中のサービスのトップで手動検索することもできます。
 
-**既知の問題**として、iPhoneではGreen Beansから戻ったときに、買い物画面の検索キーワード欄が空になる場合があります。
+「キーワードを編集」で値を変更し、「編集を完了」で確定します。検索結果から戻ると、買い物データに保存してあるキーワードが表示されます。検索から戻った際にブラウザが編集欄を初期化するケースに備え、通常の表示と検索には保存側の値を使います。
+
+Ver.0.6の共有・進捗表示はiPhone実機で検証済みです。Ver.1.0のキーワード表示は、公開後にiPhoneのSafariとホーム画面版で再確認してください。
 
 ### Ver.0.0の検索方式検証
 

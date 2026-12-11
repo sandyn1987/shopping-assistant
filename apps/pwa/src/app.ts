@@ -28,6 +28,10 @@ const storeSelectors = [byId<HTMLSelectElement>("prepare-store"), byId<HTMLSelec
 const editItems = byId<HTMLOListElement>("edit-items");
 const runItems = byId<HTMLOListElement>("run-items");
 const keyword = byId<HTMLInputElement>("item-keyword");
+const keywordView = byId("keyword-view");
+const keywordEditor = byId("keyword-editor");
+const editKeywordButton = byId<HTMLButtonElement>("edit-keyword");
+const finishKeyword = byId<HTMLButtonElement>("finish-keyword");
 const searchButton = byId<HTMLButtonElement>("search");
 const copyKeyword = byId<HTMLButtonElement>("copy-search-keyword");
 const listShare = byId<HTMLDetailsElement>("list-share");
@@ -48,6 +52,7 @@ const progressDetails = byId<HTMLDetailsElement>("shopping-progress");
 let data = newShoppingData(crypto.randomUUID());
 let save: ((data: ShoppingData) => Promise<boolean>) | undefined;
 let opening = false;
+let editingKeyword = false;
 let displayedPhase: ShoppingSession["phase"] | undefined;
 let keywordEdit: { itemId: string; before: string } | undefined;
 let offlineCache: "preparing" | "ready" | "unavailable" = "preparing";
@@ -180,10 +185,12 @@ function renderPrepare(): void {
 }
 
 function renderSearchControls(): void {
-  copyKeyword.disabled = opening || keyword.value.trim() === "";
+  const searchKeyword = getActiveItem(data.session)?.searchKeyword.trim() ?? "";
+  copyKeyword.disabled = opening || searchKeyword === "";
   searchButton.disabled = copyKeyword.disabled || !navigator.onLine;
   openHome.disabled = opening || !navigator.onLine;
   keyword.readOnly = opening;
+  editKeywordButton.disabled = finishKeyword.disabled = opening;
   complete.disabled = skip.disabled = edit.disabled = restart.disabled = results.disabled = opening;
   storeSelectors.forEach((select) => { select.disabled = opening; });
   runItems.querySelectorAll<HTMLButtonElement>("button").forEach((control) => {
@@ -217,12 +224,20 @@ function renderConnection(): void {
   renderSearchControls();
 }
 
-function restoreSearchKeyword(): void {
+function renderActiveKeyword(): void {
   const value = getActiveItem(data.session)?.searchKeyword ?? "";
-  // A browser history traversal can reset an autocomplete="off" field to its default value.
-  if (keyword.defaultValue !== value) keyword.defaultValue = value;
-  if (keyword.value !== value) keyword.value = value;
+  keywordView.hidden = editingKeyword;
+  keywordEditor.hidden = !editingKeyword;
+  byId("saved-keyword").textContent = value.trim() ? value : "未入力";
+  if (editingKeyword && keyword.value !== value) keyword.value = value;
   renderSearchControls();
+}
+
+function beginKeywordEdit(): void {
+  if (opening || !getActiveItem(data.session)) return;
+  editingKeyword = true;
+  renderActiveKeyword();
+  keyword.focus();
 }
 
 function setSearchStatus(message: string, failed = false): void {
@@ -235,8 +250,9 @@ async function openStore(open: () => boolean | Promise<boolean>): Promise<void> 
   commitKeyword();
   const name = selectedStoreName();
   opening = true;
+  editingKeyword = false;
   renderMemoryControls();
-  renderSearchControls();
+  renderActiveKeyword();
   setSearchStatus(`進捗を保存して${name}を開きます…`);
   const result = await openAfterSave(() => save?.(data), () => navigator.onLine && open());
   opening = false;
@@ -273,6 +289,7 @@ function runSearch(): void {
 
 function presentShopping(session: ShoppingSession, autoSearch = false): void {
   commitKeyword();
+  editingKeyword = false;
   changeSession(session);
   render();
   if (autoSearch) runSearch();
@@ -320,7 +337,7 @@ function renderRun(): void {
     }
     return row;
   }));
-  restoreSearchKeyword();
+  renderActiveKeyword();
 }
 
 function render(): void {
@@ -329,6 +346,7 @@ function render(): void {
   if (displayedPhase !== phase) {
     progressDetails.open = phase === "finished";
     displayedPhase = phase;
+    editingKeyword = false;
   }
   renderStore();
   byId("prepare").hidden = !preparing;
@@ -381,16 +399,25 @@ restart.addEventListener("click", () => {
 });
 keyword.addEventListener("input", () => {
   const active = getActiveItem(data.session);
-  if (!active) return;
+  if (!editingKeyword || !active) return;
   updateKeyword(active.id, keyword.value);
-  restoreSearchKeyword();
+  renderActiveKeyword();
 });
-keyword.addEventListener("change", commitKeyword);
+editKeywordButton.addEventListener("click", beginKeywordEdit);
+finishKeyword.addEventListener("click", () => {
+  commitKeyword();
+  editingKeyword = false;
+  renderActiveKeyword();
+  editKeywordButton.focus();
+});
 byId("search-form").addEventListener("submit", (event) => {
   event.preventDefault();
   runSearch();
 });
-copyKeyword.addEventListener("click", () => void copyText(keyword, keyword.value.trim(), setSearchStatus));
+copyKeyword.addEventListener("click", () => {
+  const value = getActiveItem(data.session)?.searchKeyword.trim() ?? "";
+  void copyText(keyword, value, setSearchStatus, beginKeywordEdit);
+});
 byId("copy-list").addEventListener("click", () => {
   renderListShare();
   void copyText(shareText, shareText.value, (message) => { shareStatus.textContent = message; });
@@ -421,13 +448,12 @@ window.addEventListener("pageshow", (event) => {
     renderMemoryControls();
   }
   renderConnection();
-  // Restore after the browser has applied its history state to the form.
-  window.setTimeout(restoreSearchKeyword, 0);
+  renderActiveKeyword();
 });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") {
     renderConnection();
-    window.setTimeout(restoreSearchKeyword, 0);
+    renderActiveKeyword();
   }
 });
 

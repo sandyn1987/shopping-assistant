@@ -15,9 +15,11 @@
     "pwa:build": "vite build --config apps/pwa/vite.config.ts",
     "pwa:preview": "vite preview --config apps/pwa/vite.config.ts",
     "pwa:test": "vitest run --config apps/pwa/vite.config.ts",
+    "pwa:test:e2e": "playwright test --config apps/pwa/playwright.config.ts",
     "pwa:typecheck": "tsc --project apps/pwa/tsconfig.json"
   },
   "devDependencies": {
+    "@playwright/test": "1.64.1",
     "@types/chrome": "^0.1.0",
     "@types/node": "^22.0.0",
     "typescript": "~5.9.3",

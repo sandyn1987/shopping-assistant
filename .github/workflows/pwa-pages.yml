@@ -27,6 +27,8 @@ jobs:
       - run: npm run pwa:typecheck
       - run: npm run pwa:test
       - run: npm run pwa:build
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run pwa:test:e2e
       - uses: actions/upload-pages-artifact@v3
         with:
           path: apps/pwa/dist

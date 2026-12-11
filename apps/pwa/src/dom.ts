@@ -8,12 +8,14 @@ export async function copyText(
   field: HTMLInputElement | HTMLTextAreaElement,
   text: string,
   show: (message: string) => void,
+  prepareManualCopy?: () => void,
 ): Promise<void> {
   if (!text) return;
   try {
     await navigator.clipboard.writeText(text);
     show("コピーしました。");
   } catch {
+    prepareManualCopy?.();
     field.focus();
     field.select();
     show("自動でコピーできませんでした。欄から手動でコピーしてください。");
