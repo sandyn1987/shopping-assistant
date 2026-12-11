@@ -1,11 +1,9 @@
-import { greenBeansHomeUrl, GreenBeansAdapter } from "../../../src/adapters/greenBeans";
-import { StoreRegistry } from "../../../src/adapters/storeRegistry";
 import { addItem, canStartShopping, editKeyword, moveItem } from "../../../src/core/listManager";
 import { parseShoppingList } from "../../../src/core/listParser";
 import { SearchController } from "../../../src/core/searchController";
 import {
-  deleteItem, getActiveItem, getProgress, markActiveItem, prepareList, reopenItem, selectItem, showResults,
-  startShopping, updateItems,
+  deleteItem, getActiveItem, getCompletedByStore, getProgress, markActiveItem, prepareList, reopenItem, selectItem,
+  showResults, startShopping, switchStore, updateItems,
 } from "../../../src/core/sessionManager";
 import type { ItemStatus, ShoppingSession } from "../../../src/core/types";
 import { createAutoSave } from "./autoSave";
@@ -15,16 +13,18 @@ import { openSessionStore } from "./indexedDb";
 import { openAfterSave } from "./navigation";
 import { newShoppingData, rememberEditedKeyword } from "./shoppingData";
 import type { ShoppingData } from "./shoppingData";
+import { createPwaStoreRegistry, storeHomeUrl, supportedStoreIds } from "./stores";
 import "./style.css";
 
-const registry = new StoreRegistry();
-registry.register(new GreenBeansAdapter(async (url) => { window.location.assign(url.href); }));
+const registry = createPwaStoreRegistry(async (url) => { window.location.assign(url.href); });
+const stores = registry.list();
 const search = new SearchController(registry);
 const statusLabels: Record<ItemStatus, string> = { pending: "未処理", completed: "✓ 追加済み", skipped: "保留" };
 
 const listText = byId<HTMLTextAreaElement>("list-text");
 const itemText = byId<HTMLInputElement>("item-text");
 const start = byId<HTMLButtonElement>("start-shopping");
+const storeSelectors = [byId<HTMLSelectElement>("prepare-store"), byId<HTMLSelectElement>("run-store")];
 const editItems = byId<HTMLOListElement>("edit-items");
 const runItems = byId<HTMLOListElement>("run-items");
 const keyword = byId<HTMLInputElement>("item-keyword");
@@ -168,9 +168,23 @@ function renderSearchControls(): void {
   openHome.disabled = opening || !navigator.onLine;
   keyword.readOnly = opening;
   complete.disabled = skip.disabled = edit.disabled = restart.disabled = results.disabled = opening;
+  storeSelectors.forEach((select) => { select.disabled = opening; });
   runItems.querySelectorAll<HTMLButtonElement>("button").forEach((control) => {
     control.disabled = opening;
   });
+}
+
+function selectedStoreName(): string {
+  return registry.get(data.session.storeId)?.name ?? "利用サービス";
+}
+
+function renderStore(): void {
+  const name = selectedStoreName();
+  storeSelectors.forEach((select) => { select.value = data.session.storeId; });
+  searchButton.textContent = `${name}で検索`;
+  openHome.textContent = `${name}のトップを開く`;
+  byId("start-search-hint").textContent = `買い物を始めると、この画面で${name}を開きます。`;
+  byId("select-item-hint").textContent = `品目を選ぶと、${name}で検索します。`;
 }
 
 function renderConnection(): void {
@@ -202,23 +216,24 @@ function setSearchStatus(message: string, failed = false): void {
 async function openStore(open: () => boolean | Promise<boolean>): Promise<void> {
   if (opening || !navigator.onLine) return;
   commitKeyword();
+  const name = selectedStoreName();
   opening = true;
   renderMemoryControls();
   renderSearchControls();
-  setSearchStatus("進捗を保存してGreen Beansを開きます…");
+  setSearchStatus(`進捗を保存して${name}を開きます…`);
   const result = await openAfterSave(() => save?.(data), () => navigator.onLine && open());
   opening = false;
   renderMemoryControls();
   switch (result) {
     case "requested":
-      setSearchStatus("Green Beansから戻ったら、追加済みまたは保留を選んでください。");
+      setSearchStatus(`${name}から戻ったら、追加済みまたは保留を選んでください。`);
       break;
     case "not-saved":
-      setSearchStatus("進捗を保存できなかったため、Green Beansを開けませんでした。", true);
+      setSearchStatus(`進捗を保存できなかったため、${name}を開けませんでした。`, true);
       break;
     case "rejected":
       setSearchStatus(navigator.onLine
-        ? "Green Beansを開けませんでした。再検索するか、下の手動検索をお試しください。"
+        ? `${name}を開けませんでした。再検索するか、下の手動検索をお試しください。`
         : "オフラインです。接続が戻ってから検索してください。", true);
       break;
   }
@@ -251,6 +266,8 @@ function renderRun(): void {
   const active = getActiveItem(session);
   const progress = getProgress(session);
   byId("progress-text").textContent = `追加済み ${progress.completed} / ${progress.total} ・ 保留 ${progress.skipped}`;
+  const storeProgress = getCompletedByStore(session);
+  byId("store-progress").textContent = stores.map(({ id, name }) => `${name} ${storeProgress.get(id) ?? 0}件`).join(" ・ ");
   const bar = byId<HTMLProgressElement>("progress-bar");
   bar.max = Math.max(1, progress.total);
   bar.value = progress.completed;
@@ -270,7 +287,9 @@ function renderRun(): void {
     name.textContent = item.name;
     const status = document.createElement("span");
     status.className = "item-status";
-    status.textContent = item.id === active?.id ? `${statusLabels[item.status]} ・ 選択中` : statusLabels[item.status];
+    const completedAt = item.completedStoreId === null ? undefined : registry.get(item.completedStoreId)?.name;
+    const label = completedAt ? `${statusLabels[item.status]}（${completedAt}）` : statusLabels[item.status];
+    status.textContent = item.id === active?.id ? `${label} ・ 選択中` : label;
     choice.append(name, status);
     row.append(choice);
     if (item.status !== "pending") {
@@ -289,10 +308,22 @@ function renderRun(): void {
 
 function render(): void {
   const preparing = data.session.phase === "prepare";
+  renderStore();
   byId("prepare").hidden = !preparing;
   byId("run").hidden = preparing;
   if (preparing) renderPrepare();
   else renderRun();
+}
+
+for (const select of storeSelectors) {
+  select.append(...stores.map(({ id, name }) => new Option(name, id)));
+  select.addEventListener("change", () => {
+    if (opening) {
+      renderStore();
+      return;
+    }
+    presentShopping(switchStore(data.session, select.value, supportedStoreIds));
+  });
 }
 
 listText.addEventListener("input", () => {
@@ -323,7 +354,7 @@ edit.addEventListener("click", () => presentShopping(prepareList(data.session)))
 restart.addEventListener("click", () => {
   if (!window.confirm("現在の買い物リストと進捗を削除しますか？")) return;
   commitKeyword();
-  change(newShoppingData(crypto.randomUUID(), data.keywordMemories));
+  change(newShoppingData(crypto.randomUUID(), data.keywordMemories, data.session.storeId));
   render();
 });
 keyword.addEventListener("input", () => {
@@ -338,10 +369,14 @@ byId("search-form").addEventListener("submit", (event) => {
   runSearch();
 });
 copyKeyword.addEventListener("click", () => void copyText(keyword, keyword.value.trim(), setSearchStatus));
-openHome.addEventListener("click", () => void openStore(() => {
-  window.location.assign(greenBeansHomeUrl);
-  return true;
-}));
+openHome.addEventListener("click", () => {
+  const url = storeHomeUrl(data.session.storeId);
+  if (!url) return;
+  void openStore(() => {
+    window.location.assign(url);
+    return true;
+  });
+});
 complete.addEventListener("click", () => presentShopping(markActiveItem(data.session, "completed"), true));
 skip.addEventListener("click", () => presentShopping(markActiveItem(data.session, "skipped"), true));
 results.addEventListener("click", () => presentShopping(showResults(data.session)));

@@ -84,7 +84,6 @@ textarea { resize: vertical; }
 .shopping-items .item-name { font-weight: 650; }
 .shopping-items .reopen { width: auto; justify-self: end; font-size: .84rem; }
 .inline-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem; }
-.store-label { color: var(--muted); font-size: .8rem; }
 progress { width: 100%; accent-color: var(--accent); }
 .probe-link { color: var(--accent); font-size: .84rem; justify-self: start; padding-block: .6rem; }
 

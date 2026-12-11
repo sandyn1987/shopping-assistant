@@ -2,11 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import { GreenBeansAdapter } from "../../../src/adapters/greenBeans";
 import { editKeyword } from "../../../src/core/listManager";
 import { parseShoppingList } from "../../../src/core/listParser";
-import { markActiveItem, startShopping, updateItems } from "../../../src/core/sessionManager";
+import { getCompletedByStore, markActiveItem, reopenItem, startShopping, switchStore, updateItems } from "../../../src/core/sessionManager";
 import { createAutoSave } from "../src/autoSave";
 import { StorageConflict } from "../src/indexedDb";
 import { openAfterSave } from "../src/navigation";
 import { newShoppingData, rememberEditedKeyword, restoreShoppingData } from "../src/shoppingData";
+import { createPwaStoreRegistry, storeHomeUrl, supportedStoreIds } from "../src/stores";
 
 describe("PWAの買い物データ", () => {
   it("入力原文、編集したキーワード、追加済みと現在の品目を検証する", () => {
@@ -28,7 +29,7 @@ describe("PWAの買い物データ", () => {
     const data = newShoppingData("list");
     expect(restoreShoppingData({ ...data, version: 3 })).toBeNull();
     expect(restoreShoppingData({ ...data, session: { ...data.session, phase: "shopping", activeItemId: "missing" } })).toBeNull();
-    expect(restoreShoppingData({ ...data, session: { ...data.session, storeId: "rakuten" } })).toBeNull();
+    expect(restoreShoppingData({ ...data, session: { ...data.session, storeId: "ok" } })).toBeNull();
     expect(restoreShoppingData({ ...data, keywordMemories: { milk: { searchKeyword: "" } } })).toBeNull();
   });
 
@@ -40,6 +41,41 @@ describe("PWAの買い物データ", () => {
     expect(restoreShoppingData({ version: 1, draftText, itemDraft: "食パン", session })).toEqual({
       ...data, version: 2, draftText, itemDraft: "食パン", session,
     });
+  });
+});
+
+describe("楽天マートへの切り替え", () => {
+  it("選択したサービスで検索し、対応するトップURLを返す", async () => {
+    const navigate = vi.fn(async (_url: URL) => {});
+    const registry = createPwaStoreRegistry(navigate);
+    expect(registry.list().map(({ id }) => id)).toEqual(["green", "rakuten"]);
+    await registry.get("rakuten")?.search("牛乳 & 卵");
+    expect(navigate).toHaveBeenCalledTimes(1);
+    const url = navigate.mock.calls[0][0];
+    expect(url.origin + url.pathname).toBe("https://sm.rakuten.co.jp/search");
+    expect(url.searchParams.get("keyword")).toBe("牛乳 & 卵");
+    expect(storeHomeUrl("rakuten")).toBe("https://sm.rakuten.co.jp/");
+    expect(storeHomeUrl("ok")).toBeUndefined();
+  });
+
+  it("品目・進捗・キーワード記憶を維持し、追加先をサービス別に復元する", () => {
+    const data = newShoppingData("session");
+    const items = parseShoppingList("牛乳\n卵", "items");
+    const edited = editKeyword(items, items[0].id, "低脂肪乳");
+    const prepared = { ...data, session: updateItems(data.session, edited) };
+    const remembered = rememberEditedKeyword(prepared, items[0].id, items[0].searchKeyword, "2026-12-11T00:00:00Z");
+    const first = markActiveItem(startShopping(remembered.session), "completed");
+    const switched = switchStore(first, "rakuten", supportedStoreIds);
+    expect(switched.items).toBe(first.items);
+    expect(switched.activeItemId).toBe(items[1].id);
+    expect(switchStore(switched, "ok", supportedStoreIds)).toBe(switched);
+
+    const finished = markActiveItem(switched, "completed");
+    const saved = { ...remembered, session: finished };
+    expect(restoreShoppingData(structuredClone(saved))).toEqual(saved);
+    expect(finished.items.map((item) => item.completedStoreId)).toEqual(["green", "rakuten"]);
+    expect(getCompletedByStore(finished)).toEqual(new Map([["green", 1], ["rakuten", 1]]));
+    expect(getCompletedByStore(reopenItem(finished, items[1].id))).toEqual(new Map([["green", 1]]));
   });
 });
 
