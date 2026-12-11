@@ -13,7 +13,7 @@
     <header class="app-header">
       <div class="container brand">
         <img src="/icons/icon-192.png" width="42" height="42" alt="">
-        <div><h1>Shopping Assistant</h1><p>PWA Ver.0.5</p></div>
+        <div><h1>Shopping Assistant</h1><p>PWA Ver.0.6</p></div>
       </div>
     </header>
     <main class="container">
@@ -47,18 +47,6 @@
         </section>
 
         <div id="run" class="shopping-app" hidden>
-          <section class="card" aria-labelledby="progress-heading">
-            <h2 id="progress-heading">買い物の進捗</h2>
-            <label for="run-store">利用サービス</label>
-            <select id="run-store"></select>
-            <p id="progress-text"></p>
-            <progress id="progress-bar" max="1" value="0" aria-label="追加済み品目の割合"></progress>
-            <p id="store-progress" class="hint"></p>
-            <div class="actions">
-              <button id="edit-list" type="button">リストを編集</button>
-              <button id="new-shopping" type="button">新しい買い物</button>
-            </div>
-          </section>
           <section id="current" class="card search-card" aria-labelledby="current-item-heading">
             <h2 id="current-item-heading"></h2>
             <form id="search-form">
@@ -85,12 +73,37 @@
             <h2 id="results-heading"></h2>
             <p id="results-detail" class="hint"></p>
           </section>
+          <details id="shopping-progress" class="card disclosure">
+            <summary>買い物の進捗</summary>
+            <div class="disclosure-content">
+              <p id="progress-text"></p>
+              <progress id="progress-bar" max="1" value="0" aria-label="追加済み品目の割合"></progress>
+              <p id="store-progress" class="hint"></p>
+            </div>
+          </details>
+          <section class="card" aria-label="サービスとリストの操作">
+            <label for="run-store">利用サービス</label>
+            <select id="run-store"></select>
+            <div class="actions">
+              <button id="edit-list" type="button">リストを編集</button>
+              <button id="new-shopping" type="button">新しい買い物</button>
+            </div>
+          </section>
           <section class="card" aria-labelledby="run-list-heading">
             <h2 id="run-list-heading">買い物リスト</h2>
             <p id="select-item-hint" class="hint"></p>
             <ol id="run-items" class="shopping-items"></ol>
           </section>
         </div>
+        <details id="list-share" class="card disclosure" hidden>
+          <summary>買い物リストを共有</summary>
+          <div class="disclosure-content">
+            <label for="share-text">共有用テキスト（1行1品目）</label>
+            <textarea id="share-text" rows="4" readonly spellcheck="false"></textarea>
+            <button id="copy-list" type="button">リストをコピー</button>
+            <p id="share-status" class="notice" role="status"></p>
+          </div>
+        </details>
         <details class="card">
           <summary>検索キーワードの記憶</summary>
           <p id="memory-count" class="hint" role="status"></p>

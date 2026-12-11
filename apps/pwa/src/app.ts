@@ -1,5 +1,5 @@
 import { addItem, canStartShopping, editKeyword, moveItem } from "../../../src/core/listManager";
-import { parseShoppingList } from "../../../src/core/listParser";
+import { formatShoppingList, parseShoppingList } from "../../../src/core/listParser";
 import { SearchController } from "../../../src/core/searchController";
 import {
   deleteItem, getActiveItem, getCompletedByStore, getProgress, markActiveItem, prepareList, reopenItem, selectItem,
@@ -30,6 +30,9 @@ const runItems = byId<HTMLOListElement>("run-items");
 const keyword = byId<HTMLInputElement>("item-keyword");
 const searchButton = byId<HTMLButtonElement>("search");
 const copyKeyword = byId<HTMLButtonElement>("copy-search-keyword");
+const listShare = byId<HTMLDetailsElement>("list-share");
+const shareText = byId<HTMLTextAreaElement>("share-text");
+const shareStatus = byId("share-status");
 const openHome = byId<HTMLButtonElement>("open-store");
 const searchStatus = byId("search-status");
 const saveStatus = byId("save-status");
@@ -41,9 +44,11 @@ const skip = byId<HTMLButtonElement>("mark-skipped");
 const edit = byId<HTMLButtonElement>("edit-list");
 const restart = byId<HTMLButtonElement>("new-shopping");
 const results = byId<HTMLButtonElement>("show-results");
+const progressDetails = byId<HTMLDetailsElement>("shopping-progress");
 let data = newShoppingData(crypto.randomUUID());
 let save: ((data: ShoppingData) => Promise<boolean>) | undefined;
 let opening = false;
+let displayedPhase: ShoppingSession["phase"] | undefined;
 let keywordEdit: { itemId: string; before: string } | undefined;
 let offlineCache: "preparing" | "ready" | "unavailable" = "preparing";
 
@@ -61,9 +66,11 @@ function reportSave(status: SaveStatus): void {
 
 function change(next: ShoppingData): void {
   const memoriesChanged = next.keywordMemories !== data.keywordMemories;
+  const itemsChanged = next.session.items !== data.session.items;
   data = next;
   void save?.(data);
   if (memoriesChanged) renderMemoryControls();
+  if (itemsChanged) renderListShare();
 }
 
 function changeSession(session: ShoppingSession): void {
@@ -92,6 +99,16 @@ function renderMemoryControls(): void {
   const count = Object.keys(data.keywordMemories).length;
   byId("memory-count").textContent = `記憶した品目 ${count} 件`;
   clearMemory.disabled = opening || count === 0;
+}
+
+function renderListShare(): void {
+  const text = formatShoppingList(data.session.items);
+  listShare.hidden = text === "";
+  if (shareText.value !== text) {
+    shareText.defaultValue = text;
+    shareText.value = text;
+    shareStatus.textContent = "";
+  }
 }
 
 function button(label: string, clicked: () => void): HTMLButtonElement {
@@ -307,7 +324,12 @@ function renderRun(): void {
 }
 
 function render(): void {
-  const preparing = data.session.phase === "prepare";
+  const { phase } = data.session;
+  const preparing = phase === "prepare";
+  if (displayedPhase !== phase) {
+    progressDetails.open = phase === "finished";
+    displayedPhase = phase;
+  }
   renderStore();
   byId("prepare").hidden = !preparing;
   byId("run").hidden = preparing;
@@ -369,6 +391,10 @@ byId("search-form").addEventListener("submit", (event) => {
   runSearch();
 });
 copyKeyword.addEventListener("click", () => void copyText(keyword, keyword.value.trim(), setSearchStatus));
+byId("copy-list").addEventListener("click", () => {
+  renderListShare();
+  void copyText(shareText, shareText.value, (message) => { shareStatus.textContent = message; });
+});
 openHome.addEventListener("click", () => {
   const url = storeHomeUrl(data.session.storeId);
   if (!url) return;
@@ -417,6 +443,7 @@ async function initialize(): Promise<void> {
     saveStatus.classList.add("error");
   }
   render();
+  renderListShare();
   renderMemoryControls();
   renderConnection();
   byId("shopping-app").hidden = false;

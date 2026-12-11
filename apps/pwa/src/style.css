@@ -52,7 +52,7 @@ input, select, textarea, button { font: inherit; min-width: 0; color: inherit; }
 input, select, textarea { width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: .48rem; background: var(--surface); padding: .4rem .6rem; }
 button { min-height: 44px; border: 1px solid var(--line); border-radius: .48rem; background: var(--surface); padding: .45rem .65rem; cursor: pointer; font-weight: 650; }
 button:disabled { opacity: .52; cursor: default; }
-:is(button, input, select, textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:is(button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
 .primary, .advance { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .notice { font-size: .84rem; color: var(--muted); }
@@ -85,6 +85,9 @@ textarea { resize: vertical; }
 .shopping-items .reopen { width: auto; justify-self: end; font-size: .84rem; }
 .inline-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem; }
 progress { width: 100%; accent-color: var(--accent); }
+.disclosure { display: block; padding-block: .25rem; }
+.disclosure > summary { min-height: 44px; padding-block: .6rem; cursor: pointer; font-weight: 650; }
+.disclosure-content { display: grid; gap: .45rem; padding-block: .4rem .6rem; }
 .probe-link { color: var(--accent); font-size: .84rem; justify-self: start; padding-block: .6rem; }
 
 @media (max-width: 300px) {

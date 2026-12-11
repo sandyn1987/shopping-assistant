@@ -11,3 +11,7 @@ export function parseShoppingList(text: string, idPrefix: string, memories: Keyw
     .filter(Boolean)
     .map((name, order) => createShoppingItem(name, `${idPrefix}:${order}`, order, memories));
 }
+
+export function formatShoppingList(items: readonly ShoppingItem[]): string {
+  return items.map((item) => item.name).join("\n");
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { GreenBeansAdapter } from "../../../src/adapters/greenBeans";
 import { editKeyword } from "../../../src/core/listManager";
-import { parseShoppingList } from "../../../src/core/listParser";
+import { formatShoppingList, parseShoppingList } from "../../../src/core/listParser";
 import { getCompletedByStore, markActiveItem, reopenItem, startShopping, switchStore, updateItems } from "../../../src/core/sessionManager";
 import { createAutoSave } from "../src/autoSave";
 import { StorageConflict } from "../src/indexedDb";
@@ -41,6 +41,27 @@ describe("PWAの買い物データ", () => {
     expect(restoreShoppingData({ version: 1, draftText, itemDraft: "食パン", session })).toEqual({
       ...data, version: 2, draftText, itemDraft: "食パン", session,
     });
+  });
+});
+
+describe("買い物リストのテキスト共有", () => {
+  it("元の品目名・数量欄・順序・重複を保ち、別のリストとして読み込める", () => {
+    const items = parseShoppingList("牛乳 1L：2本\n卵\n牛乳 1L：2本", "items");
+    const edited = editKeyword(items, items[0].id, "低脂肪乳");
+    const data = newShoppingData("list");
+    const session = markActiveItem(startShopping(updateItems(data.session, edited)), "completed");
+    const text = formatShoppingList(session.items);
+
+    expect(text).toBe("牛乳 1L：2本\n卵\n牛乳 1L：2本");
+    expect(parseShoppingList(text, "received")).toMatchObject([
+      { name: "牛乳 1L：2本", searchKeyword: "牛乳 1L", status: "pending" },
+      { name: "卵", searchKeyword: "卵", status: "pending" },
+      { name: "牛乳 1L：2本", searchKeyword: "牛乳 1L", status: "pending" },
+    ]);
+  });
+
+  it("品目がない場合は空のテキストを返す", () => {
+    expect(formatShoppingList([])).toBe("");
   });
 });
 
